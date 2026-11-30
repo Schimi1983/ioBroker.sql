@@ -66,6 +66,21 @@ ALTER TABLE [iobroker].dbo.sources ALTER COLUMN name nvarchar(255) COLLATE Latin
 ALTER TABLE [iobroker].dbo.ts_string ALTER COLUMN val nvarchar(max);
 ```
 
+Numbers: tables that the adapter creates now store numbers with about 15 digits. Older tables keep about 7 digits, e.g. a meter reading of `12345.678` comes back as `12345.677734375`. To convert them, stop the SQL instance, make a backup and run (replace `iobroker` with the name of your database). This rewrites both tables, which takes a while on a large database. Values that are already stored stay as they are, only new values get all digits.
+
+```sql
+ALTER TABLE [iobroker].dbo.ts_number ALTER COLUMN val FLOAT;
+ALTER TABLE [iobroker].dbo.ts_counter ALTER COLUMN val FLOAT;
+```
+
+### PostgreSQL:
+Numbers: tables that the adapter creates now store numbers with about 15 digits. Older tables keep about 7 digits, e.g. a meter reading of `1234567.89` comes back as `1234567.9`. To convert them, stop the SQL instance, make a backup, connect to the database of the adapter and run the following (PostgreSQL 12 or newer). This rewrites both tables, which takes a while on a large database. Values that are already stored keep their digits, only new values get all of them.
+
+```sql
+ALTER TABLE ts_number ALTER COLUMN val TYPE DOUBLE PRECISION USING val::text::double precision;
+ALTER TABLE ts_counter ALTER COLUMN val TYPE DOUBLE PRECISION USING val::text::double precision;
+```
+
 ### SQLite:
 is a "file"-DB and cannot manage too many events. If you have a big amount of data, use the real DB, like PostgreSQL and co.
 
@@ -683,6 +698,9 @@ sendTo('sql.0', 'getEnabledDPs', {}, function (result) {
 -->
 
 ## Changelog
+### **WORK IN PROGRESS**
+* (@Schimi1983) PostgreSQL and MS SQL: new tables store numbers with about 15 digits instead of 7 (`DOUBLE PRECISION` / `FLOAT` instead of `REAL`), so meter readings are no longer rounded; the README explains how to convert existing tables (#587)
+
 ### 4.8.1 (2026-11-28)
 * (@Schimi1983) While the database is not reachable, the values are kept for the next write without trying a new connection for every value, and without an error line per value; writes waiting for a connection no longer stay in memory until the database is back. The regular flush of the buffers and the stop use at most 10 connections at once instead of up to 100 (#587)
 * (@Schimi1983) Fewer lost values in special setups: PostgreSQL restarts (`57P01`, `57P03`, ...) and aborted connections count as connection errors, so the values are kept for the next write; SQLite waits up to 5 s instead of 1 s for a file that another program has locked; the PostgreSQL database name keeps its upper case letters and may contain `-`; an MS SQL server given as IPv6 address works, with a port in brackets: `[2001:db8::1]:1433` (#587)
